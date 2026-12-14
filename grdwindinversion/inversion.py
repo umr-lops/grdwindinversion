@@ -22,6 +22,7 @@ from grdwindinversion.utils import (
     get_pol_ratio_name,
     timing,
     convert_polarization_name,
+    atomic_write,
 )
 
 os.environ["OMP_NUM_THREADS"] = "1"
@@ -1981,24 +1982,29 @@ def makeL2(
 
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
 
-    # Sauvegarde de xr_dataset dans le fichier de sortie final
-    xr_dataset.to_netcdf(out_file, mode="w", encoding=encoding)
+    # Write to a temporary file next to out_file, renamed to out_file only
+    # once complete: an interrupted job never leaves a truncated out_file.
+    with atomic_write(out_file) as tmp_out_file:
+        # Sauvegarde de xr_dataset dans le fichier de sortie final
+        xr_dataset.to_netcdf(tmp_out_file, mode="w", encoding=encoding)
 
-    # Vérifier si le dataset de streaks est présent
-    if xr_dataset_streaks is not None:
-        # Créer un fichier temporaire pour le dataset streaks
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".nc") as tmp_file:
-            temp_out_file = tmp_file.name
+        # Vérifier si le dataset de streaks est présent
+        if xr_dataset_streaks is not None:
+            # Créer un fichier temporaire pour le dataset streaks
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".nc") as tmp_file:
+                temp_out_file = tmp_file.name
 
-        # Écrire xr_dataset_streaks dans le fichier temporaire
-        xr_dataset_streaks.to_netcdf(temp_out_file, mode="w", group="owiWindStreaks")
+            # Écrire xr_dataset_streaks dans le fichier temporaire
+            xr_dataset_streaks.to_netcdf(
+                temp_out_file, mode="w", group="owiWindStreaks"
+            )
 
-        # Charger le fichier temporaire et l'ajouter au fichier final en tant que groupe
-        with xr.open_dataset(temp_out_file, group="owiWindStreaks") as ds_streaks:
-            ds_streaks.to_netcdf(out_file, mode="a", group="owiWindStreaks")
+            # Charger le fichier temporaire et l'ajouter au fichier final en tant que groupe
+            with xr.open_dataset(temp_out_file, group="owiWindStreaks") as ds_streaks:
+                ds_streaks.to_netcdf(tmp_out_file, mode="a", group="owiWindStreaks")
 
-        # Supprimer le fichier temporaire après l'opération
-        os.remove(temp_out_file)
+            # Supprimer le fichier temporaire après l'opération
+            os.remove(temp_out_file)
 
     if generateCSV:
         df = xr_dataset.to_dataframe()
@@ -2006,7 +2012,8 @@ def makeL2(
 
         df = df.assign(**xr_dataset.attrs)
         df.reset_index(drop=False, inplace=True)
-        df.to_csv(out_file.replace(".nc", ".csv"))
+        with atomic_write(out_file.replace(".nc", ".csv")) as tmp_csv:
+            df.to_csv(tmp_csv)
 
     logging.info("OK for %s ", os.path.basename(filename))
 
