@@ -28,13 +28,9 @@ def atomic_write(path):
     Yields a temporary path in the same directory as ``path``. If the block
     exits without error, the temporary file is renamed to ``path`` with
     ``os.replace`` (atomic on POSIX filesystems). On error, the temporary
-    file is removed and ``path`` is left untouched. Readers (and the
-    ``overwrite=False`` check) therefore see either no file, the previous
-    file, or the complete new file, never a truncated one (e.g. job killed
-    by walltime or OOM during the write).
+    file is removed and ``path`` is left untouched.
 
-    The temporary file is hidden (leading dot) and keeps the original
-    extension, so writers that infer the format from it still work.
+    The temporary file is hidden (leading dot).
 
     Parameters
     ----------
