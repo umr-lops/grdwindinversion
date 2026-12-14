@@ -1,6 +1,8 @@
 import os
 import time
+import uuid
 import logging
+import contextlib
 import xsarsea
 
 
@@ -16,6 +18,41 @@ try:
 except ImportError:
     logger.warning("psutil module not found. Disabling memory monitor")
     mem_monitor = False
+
+
+@contextlib.contextmanager
+def atomic_write(path):
+    """
+    Context manager to write a file atomically.
+
+    Yields a temporary path in the same directory as ``path``. If the block
+    exits without error, the temporary file is renamed to ``path`` with
+    ``os.replace`` (atomic on POSIX filesystems). On error, the temporary
+    file is removed and ``path`` is left untouched.
+
+    The temporary file is hidden (leading dot).
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        final output path
+
+    Yields
+    ------
+    str
+        temporary path to write to
+    """
+    path = os.fspath(path)
+    dirname, basename = os.path.split(os.path.abspath(path))
+    os.makedirs(dirname, exist_ok=True)
+    tmp_path = os.path.join(dirname, f".tmp_{uuid.uuid4().hex[:8]}_{basename}")
+    try:
+        yield tmp_path
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
 
 
 def convert_polarization_name(pol):
